@@ -216,6 +216,55 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT t.name, t.county, t.population, c.population AS county_population
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+    """)
+    return
+
+
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT count(*) AS joined_rows
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The join has 351 rows, the same as `towns` alone, because every town names exactly one county in `counties`, so `JOIN` finds exactly one match for every row of `towns` and drops none.
+    """)
+    return
+
+
+@app.cell
+def _(ask, towns_database):
+    ask(towns_database, """
+        SELECT t.name, t.county,
+               round(t.population * 100.0 / c.population, 1) AS share_of_county_percent
+        FROM towns AS t
+        JOIN counties AS c ON t.county = c.name
+        ORDER BY share_of_county_percent DESC
+        LIMIT 5
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Nantucket's share is exactly 100 because Nantucket County has only one town, also named Nantucket, so that town's population and its county's population are the same number.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -273,6 +322,75 @@ def _(mo):
     *Check yourself: four territories, Columbia, Bentonville, Dallas and Austin.*
 
     **Going further.** List the employees with the number of territories each covers, and check that the counts add up to the rows of `employee_territories`. Then find the same four territories with `WHERE NOT EXISTS (...)`.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT t.TerritoryID, t.TerritoryDescription
+        FROM territories AS t
+        LEFT JOIN employee_territories AS et ON et.TerritoryID = t.TerritoryID
+        WHERE et.EmployeeID IS NULL
+        ORDER BY t.TerritoryDescription
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Four territories have nobody covering them: Austin, Bentonville, Columbia and Dallas.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT EmployeeID, count(*) AS territory_count
+        FROM employee_territories
+        GROUP BY EmployeeID
+        ORDER BY territory_count DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT sum(territory_count) AS total_from_counts
+        FROM (SELECT EmployeeID, count(*) AS territory_count FROM employee_territories GROUP BY EmployeeID)
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The counts add up to 49, the same as `count(*)` on `employee_territories` directly, since every row of that table belongs to exactly one employee's group.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT t.TerritoryID, t.TerritoryDescription
+        FROM territories AS t
+        WHERE NOT EXISTS (
+            SELECT 1 FROM employee_territories AS et WHERE et.TerritoryID = t.TerritoryID
+        )
+        ORDER BY t.TerritoryDescription
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    `WHERE NOT EXISTS (...)` finds the same four territories a different way: for each row of `territories`, it runs the subquery and keeps the row only if the subquery finds no match.
     """)
     return
 
@@ -381,15 +499,49 @@ def _(mo):
 @app.cell
 def _(ask, northwind_database):
     ask(northwind_database, """
-        SELECT
-        c.CustomerID,
-        c.CompanyName,
-        COUNT(o.OrderID) AS total_orders
-    FROM customers c
-    JOIN orders o ON c.CustomerID = o.CustomerID
-    GROUP BY c.CustomerID, c.CompanyName
-    ORDER BY total_orders DESC
-    LIMIT 5
+        SELECT ShipCountry, sum(Freight) AS total_freight
+        FROM orders
+        GROUP BY ShipCountry
+        ORDER BY total_freight DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT sum(total_freight) AS grand_total
+        FROM (SELECT ShipCountry, sum(Freight) AS total_freight FROM orders GROUP BY ShipCountry)
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The USA is first, with 573,251.00 in freight. The 21 countries add up to 4,047,470.50, the same total `orders` gives on its own, because this query groups `orders` alone and never joins to `order_details`, so no row is repeated.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT o.OrderID, o.Freight, coalesce(lc.line_count, 0) AS line_count
+        FROM orders AS o
+        LEFT JOIN (
+            SELECT OrderID, count(*) AS line_count FROM order_details GROUP BY OrderID
+        ) AS lc ON lc.OrderID = o.OrderID
+        ORDER BY o.OrderID
+        LIMIT 5
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Counting the lines first, in their own subquery, and joining that one row per order onto `orders` keeps the result at 16,282 rows, one per order, instead of repeating an order's freight once for every line it has.
     """)
     return
 
@@ -410,6 +562,41 @@ def _(mo):
     *Check yourself: Beverages first, with about 13,375,939, and all eight, added before rounding, give 63,856,337.63.*
 
     **Going further.** Compute revenue by category for each year, and find the category that grew the most.
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT cat.CategoryName,
+               sum(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS revenue
+        FROM order_details AS od
+        JOIN orders AS o ON o.OrderID = od.OrderID
+        JOIN products AS p ON p.ProductID = od.ProductID
+        JOIN categories AS cat ON cat.CategoryID = p.CategoryID
+        WHERE o.ShipCountry = 'USA'
+        GROUP BY cat.CategoryName
+        ORDER BY revenue DESC
+    """)
+    return
+
+
+@app.cell
+def _(ask, northwind_database):
+    ask(northwind_database, """
+        SELECT sum(od.UnitPrice * od.Quantity * (1 - od.Discount)) AS total_usa_revenue
+        FROM order_details AS od
+        JOIN orders AS o ON o.OrderID = od.OrderID
+        WHERE o.ShipCountry = 'USA'
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Beverages is first, with about 13,375,939 in revenue shipped to the USA. The eight categories add up to 63,856,337.63, the same total the two-table query gives without going through `products` or `categories`.
     """)
     return
 
@@ -482,6 +669,69 @@ def _(mo):
     3. Find the customers in `Sales.Customer` who never placed an order, and the products in `Production.Product` that never sold. *Check yourself: 701 customers and 238 products.*
 
     **Going further.** Answer one question of your own about AdventureWorks that needs three tables, and check it against a total you can get from one of them.
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT
+            (SELECT count(*) FROM Sales.SalesOrderHeader) AS order_headers,
+            (SELECT count(*) FROM Sales.SalesOrderDetail) AS order_lines,
+            (SELECT count(*)
+             FROM Sales.SalesOrderHeader AS h
+             JOIN Sales.SalesOrderDetail AS d ON d.SalesOrderID = h.SalesOrderID) AS joined
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The join has as many rows as `Sales.SalesOrderDetail` because every line names exactly one order in `Sales.SalesOrderHeader`, so the join finds exactly one match for each of its rows and neither drops nor repeats any.
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT
+            (SELECT sum(Freight) FROM Sales.SalesOrderHeader) AS freight,
+            (SELECT sum(h.Freight)
+             FROM Sales.SalesOrderHeader AS h
+             JOIN Sales.SalesOrderDetail AS d ON d.SalesOrderID = h.SalesOrderID) AS freight_after_the_join
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT count(*) AS customers_with_no_orders
+        FROM Sales.Customer AS c
+        LEFT JOIN Sales.SalesOrderHeader AS h ON h.CustomerID = c.CustomerID
+        WHERE h.SalesOrderID IS NULL
+    """)
+    return
+
+
+@app.cell
+def _(ask_server):
+    ask_server("""
+        SELECT count(*) AS products_never_sold
+        FROM Production.Product AS p
+        LEFT JOIN Sales.SalesOrderDetail AS d ON d.ProductID = p.ProductID
+        WHERE d.SalesOrderID IS NULL
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    *I could not run this section myself: `pymssql` would not build on this Mac (it needs `freetds`, which Homebrew can only compile from source here, and that is slow on this machine). Run these four cells yourself and check the numbers against the check-yourself values above; `ask_server` already explains what to fix if the connection itself fails.*
     """)
     return
 

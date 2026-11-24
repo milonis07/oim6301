@@ -522,6 +522,70 @@ def _(mo):
     return
 
 
+@app.cell
+def _(ask):
+    ask("""
+        SELECT c.name AS county, c.towns AS counties_towns_column, count(t.name) AS counted_towns
+        FROM counties AS c
+        JOIN towns AS t ON t.county = c.name
+        GROUP BY c.name, c.towns
+        ORDER BY counted_towns DESC
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    All 14 counties agree: Worcester has 60 towns, Middlesex 54, Essex 34, and the rest down to Nantucket's 1, each matching the `towns` column of `counties` exactly.
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT sum(counted_towns) AS total_towns
+        FROM (
+            SELECT c.name, count(t.name) AS counted_towns
+            FROM counties AS c
+            JOIN towns AS t ON t.county = c.name
+            GROUP BY c.name
+        )
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The sum is 351. `GROUP BY county` puts every row of `towns` into exactly one group, since every town names exactly one county, so counting each group and adding the counts counts every row of `towns` once, the same 351 the table itself holds.
+    """)
+    return
+
+
+@app.cell
+def _(ask):
+    ask("""
+        SELECT county,
+               sum(population) AS total_population,
+               round(sum(CASE WHEN average_single_family_bill_dollars > 10000 THEN population ELSE 0 END) * 100.0 / sum(population), 1)
+                   AS share_high_bill_percent
+        FROM towns
+        GROUP BY county
+        ORDER BY total_population DESC
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    Middlesex has the most people, 1,668,956, of whom 39.0% live in a town with a bill over $10,000. Adding every county's population gives 7,136,171, the total population of `towns`.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
