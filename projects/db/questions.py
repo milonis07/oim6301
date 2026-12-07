@@ -126,7 +126,7 @@ def _(ask, as_of):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    127 tasks are past their due date and still not completed. The oldest is task 2, on project *Multi-layered heuristic database*, assigned to Cynthia Diaz and due 2025-10-09.
+    97 tasks are past their due date and still not completed. The oldest is task 2, on project *Multi-layered heuristic database*, assigned to Cynthia Diaz and due 2025-10-09.
     """)
     return
 
