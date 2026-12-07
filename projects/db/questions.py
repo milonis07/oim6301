@@ -499,6 +499,8 @@ def _(mo):
     The join produces exactly 4,536 rows, matching my prediction. That confirms the fan-out: joining `tasks` to `expenses` directly multiplies each project's task count by its expense count, which is why question 6's own answer counts each table in its own subquery instead, and it is the same bug the "Working With the Agent" section above describes finding in `project_status`.
 
     **What one row of this join means.** One row of `tasks JOIN expenses ON project_id`, before any grouping, is not a fact about the business at all: it is one task paired with one expense that merely happen to belong to the same project, with no real relationship between that task and that expense. That is exactly why this join is the wrong way to answer question 6, and why the real answer uses two separate subqueries instead.
+
+    **What one row of the final result means.** One row of question 6's actual answer is one project, with the number of tasks it has and the total it has spent, each counted once no matter how many rows the other table has. Project 14, for example, has one row reading 21 tasks and $80,806.46 in expenses: those two numbers describe the same project without either one inflating the other, which is exactly what the row-per-task-per-expense join above cannot do.
     """)
     return
 
