@@ -82,12 +82,13 @@ def _(mo):
 
 @app.cell
 def _(ask):
-    ask("""
+    question_1_result = ask("""
         SELECT project_id, name, status, budget, spent, percent_spent
         FROM project_status
         ORDER BY percent_spent DESC
     """)
-    return
+    question_1_result
+    return (question_1_result,)
 
 
 @app.cell(hide_code=True)
@@ -259,7 +260,7 @@ def _(mo):
 
 @app.cell
 def _(ask):
-    ask("""
+    question_6_result = ask("""
         WITH task_counts AS (
             SELECT project_id, count(*) AS task_count FROM tasks GROUP BY project_id
         ),
@@ -274,7 +275,8 @@ def _(ask):
         LEFT JOIN expense_totals et ON et.project_id = p.project_id
         ORDER BY p.project_id
     """)
-    return
+    question_6_result
+    return (question_6_result,)
 
 
 @app.cell(hide_code=True)
@@ -426,21 +428,21 @@ def _(mo):
 
 
 @app.cell
-def _(ask):
-    _view_total = ask("SELECT sum(spent) AS total FROM project_status")["total"][0]
+def _(ask, question_1_result):
+    _answer_total = question_1_result["spent"].sum()
     _direct_total = ask("SELECT sum(amount) AS total FROM expenses")["total"][0]
-    assert _view_total == _direct_total, f"{_view_total} != {_direct_total}"
-    spent_check = (_view_total, _direct_total, "agree")
+    assert _answer_total == _direct_total, f"{_answer_total} != {_direct_total}"
+    spent_check = (_answer_total, _direct_total, "agree")
     spent_check
     return
 
 
 @app.cell
-def _(ask):
-    _view_total = ask("SELECT sum(total_tasks) AS total FROM project_status")["total"][0]
+def _(ask, question_6_result):
+    _answer_total = question_6_result["task_count"].sum()
     _direct_total = ask("SELECT count(*) AS total FROM tasks")["total"][0]
-    assert _view_total == _direct_total, f"{_view_total} != {_direct_total}"
-    task_count_check = (_view_total, _direct_total, "agree")
+    assert _answer_total == _direct_total, f"{_answer_total} != {_direct_total}"
+    task_count_check = (_answer_total, _direct_total, "agree")
     task_count_check
     return
 
