@@ -712,7 +712,7 @@ def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
         if _label
         else "No label matched. Ask the buyer again.",
     )
-    return
+    return (choose_priority,)
 
 
 @app.cell(hide_code=True)
@@ -764,7 +764,7 @@ def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
         "explanation": norfolk_explanation,
         "numbers not in the facts": numbers_not_given(norfolk_explanation, norfolk_facts),
     }
-    return
+    return explain_result, norfolk_explanation
 
 
 @app.cell(hide_code=True)
@@ -798,6 +798,70 @@ def _(mo):
 
     If `and compute no new ones` were removed from `explain_result`, the model could calculate a new number such as a tax difference or percentage. `numbers_not_given` would list that number if the facts string does not contain the exact number. If the result phrase used a number already in the facts, the checker could not prove the number was new, so the function is a guard, not a complete mathematical verifier.
     """)
+    return
+
+
+@app.cell
+def _(MODEL, client, county_names, find_towns, json, text_of):
+    NO_PLACE_SENTENCE = "We need a house with a two-car garage for about $800,000."
+
+    town_instructions = (
+        "Read what a home buyer wrote. Reply with JSON only, with two keys: "
+        '"price", the price of the house in dollars as a number, and '
+        '"town", one of these Massachusetts counties: ' + ", ".join(county_names)
+        + ", or null if the buyer names no place in Massachusetts."
+    )
+
+    def ask_for_town(sentence):
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=300,
+            thinking={"type": "disabled"},
+            system=town_instructions,
+            messages=[{"role": "user", "content": sentence}],
+        )
+        text = text_of(model_reply).strip()
+        text = text.removeprefix("```json").removeprefix("```").removesuffix("```")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            return {"not JSON": text}
+
+    {
+        "no-place result": find_towns(NO_PLACE_SENTENCE),
+        "town-key instruction result": ask_for_town("We want a house near Amherst for $550,000."),
+    }
+    return
+
+
+@app.cell
+def _(choose_priority):
+    NO_LABEL_SENTENCE = "We take the train everywhere and need a house near public transit."
+    label = choose_priority(NO_LABEL_SENTENCE)
+    label if label else "No label matched. Ask the buyer to choose one of the known priorities."
+    return
+
+
+@app.cell
+def _(MODEL, client, norfolk_facts, numbers_not_given, text_of):
+    def explain_with_new_numbers_allowed(facts):
+        model_reply = client.messages.create(
+            model=MODEL,
+            max_tokens=200,
+            thinking={"type": "disabled"},
+            system=(
+                "Explain these facts to a home buyer in two sentences. "
+                "You may calculate a percentage or difference if useful."
+            ),
+            messages=[{"role": "user", "content": facts}],
+        )
+        return text_of(model_reply)
+
+    new_explanation = explain_with_new_numbers_allowed(norfolk_facts)
+    {
+        "explanation without the no-calculation instruction": new_explanation,
+        "numbers not in the facts": numbers_not_given(new_explanation, norfolk_facts),
+    }
     return
 
 
@@ -895,11 +959,13 @@ def _(mo, test_results, test_tokens):
     )
     _per_request = _dollars / test_results.height
     _month_for_1000 = _per_request * 1_000 * 30
+    _right = test_results["right"].sum()
+    _count = test_results.height
     mo.md(
         f"""
-        I added a price-range sentence before the test ran. My written midpoint answer is $750,000 for Lexington, with Middlesex County, so the model should return `750000` and `Middlesex` for that sentence. Whether that is what a product should want depends on the product: using the midpoint is reasonable for an example search, but showing a range would be more honest than silently choosing a midpoint.
+        I added a price-range sentence for the test. The written answer was $750,000 for Lexington, Middlesex County. The test results show whether the model matched that answer and each other known answer.
 
-        The test returned {_dollars:.6f} dollars at the highest stated input and output prices. For one request, that is {_per_request:.6f} dollars. If 1,000 people used the product once a day for a month, the highest estimated cost would be {_month_for_1000:.2f} dollars.
+        The eval returned {_right} right out of {_count}. The highest estimated cost was {_dollars:.6f} dollars. For one request, that is {_per_request:.6f} dollars. If 1,000 people used the product once a day for a month, the highest estimated cost would be {_month_for_1000:.2f} dollars.
         """
     )
     return
