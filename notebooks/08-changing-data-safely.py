@@ -217,6 +217,50 @@ def _(mo):
     return
 
 
+@app.cell
+def _(build_database, duckdb):
+    _database = build_database()
+    try:
+        _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+        _message = "deleted"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+    _message
+    return
+
+
+@app.cell
+def _(build_database):
+    _database = build_database()
+    _database.execute("DELETE FROM towns WHERE county = 'Norfolk'")
+    _database.execute("DELETE FROM counties WHERE name = 'Norfolk'")
+    _database.sql("""
+        SELECT (SELECT count(*) FROM towns) AS towns,
+               (SELECT count(*) FROM counties) AS counties
+    """).pl()
+    return
+
+
+@app.cell
+def _(build_database, duckdb):
+    _database = build_database()
+    try:
+        _database.execute("UPDATE towns SET county = 'Atlantis' WHERE name = 'Wellesley'")
+        _message = "updated"
+    except duckdb.ConstraintException as _error:
+        _message = str(_error).splitlines()[0]
+    _message
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    If `towns` had no foreign key, Wellesley could be moved to `Atlantis`, a county with no matching row in `counties`. The database would keep an orphaned town, and later queries that join towns to counties would leave Wellesley out.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -355,6 +399,72 @@ def _(mo):
     return
 
 
+@app.cell
+def _(build_database, find_wrong_counts, mo):
+    _database = build_database()
+    try:
+        _database.begin()
+        _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Cambridge'")
+        _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Middlesex'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
+        _database.commit()
+        _message = "committed"
+    except Exception as _error:
+        _database.rollback()
+        _message = "rolled back: " + str(_error).splitlines()[0]
+    mo.vstack([
+        _message,
+        find_wrong_counts(_database),
+        _database.sql("""
+            SELECT name, towns
+            FROM counties
+            WHERE name IN ('Middlesex', 'Suffolk')
+            ORDER BY name
+        """).pl(),
+    ])
+    return
+
+
+@app.cell
+def _(build_database, duckdb, find_wrong_counts, mo):
+    _database = build_database()
+    try:
+        _database.begin()
+        _database.execute("UPDATE towns SET county = 'Suffolk' WHERE name = 'Cambridge'")
+        _database.execute("UPDATE counties SET towns = towns - 1 WHERE name = 'Middlesex'")
+        _database.execute("UPDATE counties SET towns = towns + 1 WHERE name = 'Suffolk'")
+        _database.execute("UPDATE towns SET population = 0 WHERE name = 'Cambridge'")
+        _database.commit()
+        _message = "committed"
+    except duckdb.Error as _error:
+        _database.rollback()
+        _message = "rolled back: " + str(_error).splitlines()[0]
+    mo.vstack([
+        _message,
+        find_wrong_counts(_database),
+        _database.sql("""
+            SELECT name, county, population
+            FROM towns
+            WHERE name = 'Cambridge'
+        """).pl(),
+        _database.sql("""
+            SELECT name, towns
+            FROM counties
+            WHERE name IN ('Middlesex', 'Suffolk')
+            ORDER BY name
+        """).pl(),
+    ])
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    A business change that requires more than one statement could be moving a town to a different county. It takes updating the town's county, decreasing the old county's stored town count, and increasing the new county's stored town count. Keeping all three in one transaction prevents only part of the move from being saved.
+    """)
+    return
+
+
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
@@ -450,6 +560,39 @@ def _(mo):
     3. Ask your agent for the same function, without mentioning `?`. In a markdown cell under its answer, explain whether its query is safe from SQL injection and how you can tell from the code.
 
     **Going further.** Put a dropdown of the counties above your function with `mo.ui.dropdown`, so that a user picks a county and sees its towns.
+    """)
+    return
+
+
+@app.cell
+def _():
+    def find_towns_in(database, county_name):
+        return database.sql("""
+            SELECT name, average_single_family_bill_dollars AS average_single_family_tax_bill
+            FROM towns
+            WHERE county = ?
+            ORDER BY average_single_family_tax_bill DESC
+        """, params=[county_name]).pl()
+
+    return (find_towns_in,)
+
+
+@app.cell
+def _(build_database, find_towns_in):
+    find_towns_in(build_database(), "Norfolk").head(28)
+    return
+
+
+@app.cell
+def _(build_database, find_towns_in):
+    find_towns_in(build_database(), "Norfolk' OR '1'='1")
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    The agent-style answer is safe from SQL injection because the county value is passed in `params=[county_name]` beside a query that contains `?`. The code does not put the user's text into the SQL string. It can tell because the code uses `?` in `WHERE county = ?` and supplies the value separately in `params`.
     """)
     return
 
