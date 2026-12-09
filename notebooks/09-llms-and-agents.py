@@ -186,6 +186,18 @@ def _(mo):
     return
 
 
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
+    With three letters looked at, the names copied more of the patterns in real Massachusetts town names, so I expected more real towns than with one letter.
+
+    At temperature `0.3`, the model strongly favors the most common continuations, so its names become more repetitive and more like familiar parts of town names. At temperature `2.0`, rare continuations get more of a chance, so the names become more varied and less town-like.
+
+    One invented name that sounds plausible is `wanfield`. A person could tell it is not a Massachusetts town by checking the official list of 351 Massachusetts town names. It could also resemble a real town name while not satisfying the exact historical or official spelling.
+    """)
+    return
+
+
 @app.cell
 def _(count_next_letters, make_town_name, random, town_names):
     LETTERS_LOOKED_AT = 1
@@ -304,6 +316,16 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    The names learned several town-name patterns, including endings such as `-ham`, `-ton`, `-bury`, `-field`, and `-ville`. Nobody explicitly told the model those endings; it found the patterns from the letters in the 351 training names.
+
+    At temperature `1.0`, the generated names sampled from the learned probabilities with more randomness, so they varied more than the lower-temperature result. At `200` training steps instead of `1000`, the model had less training time, so its names were less consistent and more likely to contain unusual letter combinations.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     > **Advanced**
     >
     > microgpt prints `num params: 4192` when it starts. Each token is one of 27: the 24 letters in the town names, the space, the hyphen and the marker for the start and end of a name. The model keeps 16 numbers for each token, and the parameters are its tables of numbers added together:
@@ -390,7 +412,7 @@ def _():
     def text_of(model_reply):
         return "".join(block.text for block in model_reply.content if block.type == "text")
 
-    SENTENCE = "Two children, a house around 800,000 dollars, close to Boston."
+    SENTENCE = "We want a house near Amherst for $550,000."
     return SENTENCE, text_of
 
 
@@ -667,7 +689,7 @@ def _(mo):
 
 @app.cell
 def _(MODEL, PRIORITIES, client, text_of, towns_by_priority):
-    PRIORITY_SENTENCE = "We just want the smallest property tax bill we can find."
+    PRIORITY_SENTENCE = "We want the cheapest property tax bill we can find."
 
     def choose_priority(sentence):
         model_reply = client.messages.create(
@@ -764,6 +786,24 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
+    ### C · My sentence answers
+
+    I changed `SENTENCE` to a buyer who wants a house near Amherst for $550,000. The model should use Hampshire, because Amherst is in Hampshire County, and I would check the returned JSON before using it in the query.
+
+    For a sentence with no town or county, such as `We need a house with a two-car garage for about $800,000`, the model should put `None` in `county`. My product should ask the buyer to name a Massachusetts town or county instead of searching all of Massachusetts.
+
+    Changing `county` to `town` in `INSTRUCTIONS` would make the model more likely to return a town name in the county key. `check_values` would catch that because a town such as Amherst is not in `county_names` unless the county list happens to contain it. The safe fix is to keep both the instructions and the JSON key consistent with the database schema.
+
+    I changed `PRIORITY_SENTENCE` to a clear request for the lowest tax, so I predict `lowest tax`. A sentence about trains should produce `None`, because it does not match any label. The product should tell the buyer which priorities it understands and ask again, rather than passing `None` to `towns_by_priority`.
+
+    If `and compute no new ones` were removed from `explain_result`, the model could calculate a new number such as a tax difference or percentage. `numbers_not_given` would list that number if the facts string does not contain the exact number. If the result phrase used a number already in the facts, the checker could not prove the number was new, so the function is a guard, not a complete mathematical verifier.
+    """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo):
+    mo.md(r"""
     # 4. Testing the AI Step
 
     One sentence that works tells you little. A test set is a list of sentences with the answer written next to each one before the model sees them. Run them all, and count how many come back right. When you change the instructions or the model, run the same list again and compare the count. Testing a model this way is called an **eval**.
@@ -782,6 +822,7 @@ def _():
         ("a town named like another county", "Something in Franklin, around 450k.", 450_000, "Norfolk"),
         ("part of Boston", "A condo in Dorchester for $550,000.", 550_000, "Suffolk"),
         ("no place at all", "We have two kids and about $800,000 to spend.", 800_000, None),
+        ("a price range", "We need a house in Lexington between $700,000 and $800,000.", 750_000, "Middlesex"),
     ]
     len(TEST_SENTENCES)
     return (TEST_SENTENCES,)
@@ -843,6 +884,24 @@ def _(mo):
 
     **Going further.** Write a second version of `INSTRUCTIONS`, such as one that gives an example sentence and its JSON. Run the same sentences with each version and compare the count and the cost.
     """)
+    return
+
+
+@app.cell(hide_code=True)
+def _(mo, test_results, test_tokens):
+    _dollars = (
+        test_tokens["input tokens"] * 0.60 / 1_000_000
+        + test_tokens["output tokens"] * 2.40 / 1_000_000
+    )
+    _per_request = _dollars / test_results.height
+    _month_for_1000 = _per_request * 1_000 * 30
+    mo.md(
+        f"""
+        I added a price-range sentence before the test ran. My written midpoint answer is $750,000 for Lexington, with Middlesex County, so the model should return `750000` and `Middlesex` for that sentence. Whether that is what a product should want depends on the product: using the midpoint is reasonable for an example search, but showing a range would be more honest than silently choosing a midpoint.
+
+        The test returned {_dollars:.6f} dollars at the highest stated input and output prices. For one request, that is {_per_request:.6f} dollars. If 1,000 people used the product once a day for a month, the highest estimated cost would be {_month_for_1000:.2f} dollars.
+        """
+    )
     return
 
 
